@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#173f35">
+<meta name="theme-color" content="#173f35">\n<link rel="manifest" href="manifest.json">
 <title>Mijn Geld in Balans</title>
 <style>
 :root{--green:#173f35;--mint:#dcebe3;--bg:#f4f7f5;--ink:#1e2c27;--muted:#68766f;--line:#e2e9e4;--white:#fff;--gold:#e9c879}
@@ -33,13 +33,6 @@ button.danger{background:#f9e6e3;color:#8c2f27;border:0;border-radius:9px;paddin
 footer{text-align:center;color:var(--muted);font-size:12px;margin-top:25px}
 @media(min-width:650px){header{padding:28px 24px 34px}.value{font-size:28px}}
 </style>
-
-<link rel="manifest" href="./manifest.json">
-<meta name="theme-color" content="#173f35">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="apple-touch-icon" href="./icon-192.png">
-
 </head>
 <body>
 <header><div class="top"><h1>Mijn Geld in Balans</h1><p>Grip op je weekbudget, rekeningen, schulden en spaardoel.</p></div></header>
@@ -74,7 +67,17 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:25px}
 <div class="card"><h3>Begrote weekuitgaven</h3><div class="value money" id="weekExpenses">€ 0,00</div></div>
 <div class="card"><h3>Over per week</h3><div class="value money" id="weekLeft">€ 0,00</div></div>
 </div>
-<div class="card section"><h3>Weekverdeling (startbegroting)</h3><div id="weekItems"></div></div>
+<div class="card section">
+<h3>Uitgaven aanpassen</h3>
+<p class="muted">Pas bedragen per week of per maand aan. De andere periode wordt automatisch omgerekend. Alle bedragen worden als maandbedrag opgeslagen.</p>
+<div id="weekItems"></div>
+<div class="row section">
+ <div><label for="newExpenseName">Nieuwe uitgave</label><input id="newExpenseName" placeholder="Omschrijving"></div>
+ <div><label for="newExpenseAmount">Bedrag (€)</label><input id="newExpenseAmount" type="number" min="0" step=".01"></div>
+ <div><label for="newExpensePeriod">Periode</label><select id="newExpensePeriod"><option value="month">Per maand</option><option value="week">Per week</option></select></div>
+</div>
+<button class="primary" id="addExpense">Uitgave toevoegen</button>
+</div>
 </section>
 <section id="debts" class="panel">
 <h2>Schulden bijhouden</h2><div class="card"><div id="debtList"></div></div>
@@ -128,7 +131,9 @@ function save(){localStorage.setItem("mgb_data",JSON.stringify(data));render();}
 function euro(n){return new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(Number(n)||0)}
 function num(id){return Number(document.getElementById(id).value)||0}
 function monthlyIncome(){return data.incomeWeekly*52/12}
-function monthlyExpenses(){return data.expenses.reduce((s,x)=>s+x[1],0)}
+function monthlyExpenses(){return data.expenses.reduce((s,x)=>s+(Number(x[1])||0),0)}
+function weeklyToMonthly(v){return (Number(v)||0)*52/12}
+function monthlyToWeekly(v){return (Number(v)||0)*12/52}
 function totalDebt(){return data.debts.reduce((s,d)=>s+(Number(d.amount)||0),0)}
 function render(){
  const bank=(+data.checking||0)+(+data.savings||0), inc=monthlyIncome(), exp=monthlyExpenses(), left=inc-exp, pct=Math.min(100,Math.max(0,(data.savings/data.goal)*100));
@@ -140,7 +145,13 @@ function render(){
  document.getElementById('dashDebt').textContent=euro(totalDebt());
  document.getElementById('weekIncome').textContent=euro(data.incomeWeekly);
  document.getElementById('weekExpenses').textContent=euro(exp*12/52);document.getElementById('weekLeft').textContent=euro(data.incomeWeekly-exp*12/52);
- document.getElementById('weekItems').innerHTML=data.expenses.map(x=>`<div class="item"><div>${x[0]}</div><strong class="money">${euro(x[1]*12/52)} / week</strong></div>`).join('');
+ document.getElementById('weekItems').innerHTML=data.expenses.map((x,i)=>`
+ <div class="item" style="align-items:flex-end;flex-wrap:wrap">
+  <div style="flex:1;min-width:135px"><strong>${esc(x[0])}</strong><small>Pas het week- of maandbedrag aan</small></div>
+  <div style="width:118px"><label for="expenseWeek${i}">Per week (€)</label><input id="expenseWeek${i}" type="number" min="0" step=".01" value="${monthlyToWeekly(x[1]).toFixed(2)}" inputmode="decimal" onchange="updateExpense(${i},'week',this.value)"></div>
+  <div style="width:118px"><label for="expenseMonth${i}">Per maand (€)</label><input id="expenseMonth${i}" type="number" min="0" step=".01" value="${Number(x[1]||0).toFixed(2)}" inputmode="decimal" onchange="updateExpense(${i},'month',this.value)"></div>
+  <button class="danger" onclick="removeExpense(${i})">Verwijderen</button>
+ </div>`).join('') || '<p class="muted">Nog geen uitgaven toegevoegd.</p>';
  document.getElementById('debtList').innerHTML=data.debts.map((d,i)=>`<div class="item"><div><strong>${esc(d.name)}</strong><small>Saldo: ${euro(d.amount)} · aflossing: ${euro(d.payment)} / maand</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="secondary" onclick="editDebt(${i})">Aanpassen</button><button class="danger" onclick="deleteDebt(${i})">Verwijderen</button></div></div>`).join('')||'Nog geen schulden ingevoerd.';
  document.getElementById('saveCurrent').textContent=euro(data.savings);document.getElementById('saveTarget').textContent=euro(data.goal);
  document.getElementById('saveProgress').style.width=pct+'%';document.getElementById('saveText').textContent=`Nog ${euro(Math.max(0,data.goal-data.savings))} te gaan.`;
@@ -151,7 +162,22 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById(b.dataset.tab).classList.add('active');}));
 document.getElementById('saveBank').onclick=()=>{data.checking=num('checking');data.savings=num('savings');save();alert('Banksaldi opgeslagen.');};
 window.deleteDebt=i=>{const d=data.debts[i];if(!d)return;if(confirm('Weet je zeker dat je de schuld “'+d.name+'” helemaal wilt verwijderen?')){data.debts.splice(i,1);save();}};
-window.editDebt=i=>{const d=data.debts[i];const a=prompt('Nieuw openstaand saldo voor '+d.name,d.amount);if(a===null)return;const p=prompt('Aflossing per maand',d.payment);if(p===null)return;d.amount=Math.max(0,Number(a)||0);d.payment=Math.max(0,Number(p)||0);save();};
+window.updateExpense=(i,period,value)=>{const x=data.expenses[i];if(!x)return;const amount=Math.max(0,Number(value)||0);x[1]=Number((period==='week'?weeklyToMonthly(amount):amount).toFixed(2));save();};
+window.removeExpense=i=>{const x=data.expenses[i];if(!x)return;if(confirm('Uitgave “'+x[0]+'” verwijderen uit je budget?')){data.expenses.splice(i,1);save();}};
+window.editDebt=i=>{const d=data.debts[i];const a=prompt('Nieuw openstaand saldo voor '+d.name,d.amount);if(a===null)return;const p=prompt('Aflossing per maand',d.payment);if(p===null)return;d.amount=Math.max(0,Number(a)||0);d.payment=Math.max(0,Number(p)||0);
+ if(d.amount===0){
+   const match=data.expenses.findIndex(x=>x[0].toLowerCase()===d.name.toLowerCase());
+   if(match>=0){data.expenses[match][1]=0;d.payment=0;}
+ }
+ save();};
+document.getElementById('addExpense').onclick=()=>{
+ const name=document.getElementById('newExpenseName').value.trim();
+ const amount=num('newExpenseAmount');
+ const period=document.getElementById('newExpensePeriod').value;
+ if(!name||document.getElementById('newExpenseAmount').value===''){alert('Vul een omschrijving en een bedrag in.');return;}
+ data.expenses.push([name,Number((period==='week'?weeklyToMonthly(amount):amount).toFixed(2))]);
+ document.getElementById('newExpenseName').value='';document.getElementById('newExpenseAmount').value='';save();
+};
 document.getElementById('addDebt').onclick=()=>{const name=document.getElementById('debtName').value.trim();if(!name){alert('Vul een omschrijving in.');return;}data.debts.push({name,amount:num('debtAmount'),payment:num('debtPayment')});document.getElementById('debtName').value='';document.getElementById('debtAmount').value='';document.getElementById('debtPayment').value='';save();};
 document.getElementById('saveGoal').onclick=()=>{data.goal=Math.max(1,num('goalInput'));save();};
 document.getElementById('addTx').onclick=()=>{const name=document.getElementById('txName').value.trim(),amount=num('txAmount');if(!name||amount<=0){alert('Vul een omschrijving en een bedrag groter dan nul in.');return;}data.transactions.push({name,amount,type:document.getElementById('txType').value,date:new Date().toLocaleDateString('nl-NL')});document.getElementById('txName').value='';document.getElementById('txAmount').value='';save();};
@@ -161,15 +187,9 @@ document.getElementById('importFile').onchange=async e=>{const f=e.target.files[
 document.getElementById('reset').onclick=()=>{if(confirm('Weet je zeker dat je alle opgeslagen gegevens wilt wissen?')){localStorage.removeItem('mgb_data');data=JSON.parse(JSON.stringify(defaults));save();}};
 render();
 </script>
-
 <script>
-if ('serviceWorker' in navigator &&
-    (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./service-worker.js')
-      .catch(function (e) { console.warn('Service worker registratie:', e); });
-  });
+if ('serviceWorker' in navigator) {
+ window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(err => console.log('Service worker niet geregistreerd', err)));
 }
 </script>
-
 </body></html>
